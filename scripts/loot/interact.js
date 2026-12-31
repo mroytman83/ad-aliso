@@ -6,7 +6,7 @@ import { getLootAnimLabel } from './lootAnimations.js';
  * @param {string} lootableId
  */
 export function getInstanceContents(instance, lootableId) {
-    if (instance.remainingItems?.length) {
+    if (Array.isArray(instance.remainingItems)) {
         return instance.remainingItems.map((i) => ({ ...i }));
     }
     return resolveLootContents(lootableId);

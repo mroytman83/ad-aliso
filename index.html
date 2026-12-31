@@ -61,6 +61,36 @@
             #loot-contents-screen:focus-within {
                 border-color: #666;
             }
+            #inventory-screen {
+                display: none;
+                margin-top: 0.75rem;
+            }
+            #inventory-screen.active {
+                display: inline-block;
+            }
+            #inventory-canvas {
+                display: block;
+                image-rendering: pixelated;
+                border: 1px solid #333;
+            }
+            #inventory-screen:focus-within {
+                border-color: #666;
+            }
+            #ui-buttons {
+                margin-top: 0.5rem;
+                margin-bottom: 0.25rem;
+            }
+            #inventory-button {
+                background: #1a1a1a;
+                color: #ddd;
+                border: 1px solid #555;
+                padding: 0.35rem 0.65rem;
+                cursor: pointer;
+                font-family: inherit;
+            }
+            #inventory-button:hover {
+                border-color: #888;
+            }
             .hint {
                 font-size: 0.9rem;
                 color: #999;
@@ -71,6 +101,9 @@
         <h1>Ad Aliso</h1>
         <p>Region sketch — <code>@</code> marks your current location.</p>
         <p id="location-status" aria-live="polite">Loading…</p>
+        <div id="ui-buttons">
+            <button id="inventory-button" type="button" aria-label="Open inventory">Inventory (I)</button>
+        </div>
         <p id="event-log" class="hint" aria-live="polite"></p>
         <div id="map-viewport">
             <canvas id="map-canvas" aria-label="ASCII region map viewport"></canvas>
@@ -84,7 +117,10 @@
         <div id="loot-contents-screen" tabindex="0" aria-label="Loot contents">
             <canvas id="loot-contents-canvas" aria-label="Loot pickup menu"></canvas>
         </div>
-        <p class="hint">Walk with arrows/WASD. Near a <code>$</code> bag, press Enter or E to open. In battle: arrows + Enter for FIGHT or RUN.</p>
-        <script type="module" src="scripts/main.js?v=9"></script>
+        <div id="inventory-screen" tabindex="0" aria-label="Inventory">
+            <canvas id="inventory-canvas" aria-label="Inventory menu"></canvas>
+        </div>
+        <p class="hint">Walk with arrows/WASD. Near a <code>$</code> bag, press Enter or E to open. Press <strong>I</strong> anytime for inventory.</p>
+        <script type="module" src="scripts/main.js?v=10"></script>
     </body>
 </html>
