@@ -28,9 +28,20 @@ import {
     clearLootableTile,
 } from './loot/lootables.js';
 import { findNearbyLootable, createLootSession } from './loot/interact.js';
-import { addToInventory, addAllToInventory, inventoryCount } from './loot/inventory.js';
+import {
+    addToInventory,
+    addAllToInventory,
+    inventoryCount,
+    consumeItem,
+} from './loot/inventory.js';
 import { createAllyFromTemplate } from './allies/allies.js';
 import { renderBagOpen, startBagAnimLoop } from './loot/bagOpenView.js';
+import {
+    renderInventory,
+    mapInventoryKey,
+    moveInventoryCursor,
+    getSelectedInventoryItem,
+} from './loot/inventoryView.js';
 import {
     renderLootContents,
     mapLootKey,
@@ -78,6 +89,11 @@ let gameState = {
     pendingAllyEncounter: null,
     battle: null,
     allyEncounter: null,
+    inventoryUi: {
+        previousMode: null,
+        menuIndex: 0,
+        section: 'consumables',
+    },
     lootables: [],
     loot: null,
 };
@@ -103,11 +119,56 @@ function setScreenMode(mode) {
     const battleScreen = document.getElementById('battle-screen');
     const lootOpenScreen = document.getElementById('loot-open-screen');
     const lootContentsScreen = document.getElementById('loot-contents-screen');
+    const inventoryScreen = document.getElementById('inventory-screen');
 
     if (mapVp) mapVp.style.display = mode === 'overworld' ? 'inline-block' : 'none';
     if (battleScreen) battleScreen.classList.toggle('active', mode === 'battle');
     if (lootOpenScreen) lootOpenScreen.classList.toggle('active', mode === 'loot_open');
     if (lootContentsScreen) lootContentsScreen.classList.toggle('active', mode === 'loot_contents');
+    if (inventoryScreen) inventoryScreen.classList.toggle('active', mode === 'inventory');
+}
+
+function focusForMode(mode) {
+    if (mode === 'overworld') document.getElementById('map-canvas')?.focus();
+    if (mode === 'battle') document.getElementById('battle-screen')?.focus();
+    if (mode === 'loot_open') document.getElementById('loot-open-screen')?.focus();
+    if (mode === 'loot_contents') document.getElementById('loot-contents-screen')?.focus();
+    if (mode === 'inventory') document.getElementById('inventory-screen')?.focus();
+}
+
+function openInventory(fromMode = gameState.mode) {
+    if (gameState.mode === 'inventory') return;
+    if (fromMode === 'loot_open' && stopBagAnim) {
+        stopBagAnim();
+        stopBagAnim = null;
+    }
+    gameState.inventoryUi.previousMode = fromMode;
+    gameState.mode = 'inventory';
+    setScreenMode('inventory');
+    renderInventoryScreen();
+    focusForMode('inventory');
+}
+
+function closeInventory() {
+    if (gameState.mode !== 'inventory') return;
+    const nextMode = gameState.inventoryUi.previousMode ?? 'overworld';
+    gameState.inventoryUi.previousMode = null;
+    gameState.mode = nextMode;
+    setScreenMode(nextMode);
+    if (nextMode === 'battle') {
+        renderBattleScreen();
+    } else if (nextMode === 'loot_contents') {
+        renderLootContentsScreen();
+    } else if (nextMode === 'loot_open') {
+        const canvas = document.getElementById('loot-open-canvas');
+        if (canvas && gameState.loot) {
+            renderBagOpen(canvas, gameState.loot, gameState.loot.animTick ?? 0);
+            stopBagAnim = startBagAnimLoop(canvas, () => gameState.loot, () => showLootContents());
+        }
+    } else {
+        render();
+    }
+    focusForMode(nextMode);
 }
 
 function beginPendingBattle() {
@@ -184,11 +245,18 @@ function endBattle() {
     gameState.player.hp = battle.player.hp;
     if (battle.outcome === 'defeat') {
         gameState.player.hp = 1;
+        gameState.player.allies = [];
         gameState.lastEvent = {
             id: 'battle_defeat',
             text: 'You wake in the mud, stripped of everything but breath.',
         };
-    } else if (battle.outcome === 'victory') {
+    } else {
+        gameState.player.allies = (battle.allies ?? [])
+            .filter((a) => (a.hp ?? 0) > 0)
+            .map((a) => ({ ...a }));
+    }
+
+    if (battle.outcome === 'victory') {
         gameState.lastEvent = {
             id: 'battle_victory',
             text: 'The scavengers flee. You march on, shaking.',
@@ -327,6 +395,16 @@ function renderLootContentsScreen() {
     renderLootContents(canvas, gameState.loot);
 }
 
+function renderInventoryScreen() {
+    const canvas = document.getElementById('inventory-canvas');
+    if (!canvas) return;
+    renderInventory(canvas, {
+        inventory: gameState.player.inventory ?? [],
+        menuIndex: gameState.inventoryUi.menuIndex ?? 0,
+        section: gameState.inventoryUi.section ?? 'consumables',
+    });
+}
+
 function updateStatus() {
     const statusEl = document.getElementById('location-status');
     const eventEl = document.getElementById('event-log');
@@ -347,6 +425,8 @@ function updateStatus() {
             statusEl.textContent = `Loot — inventory: ${invCount} item(s) — Esc: return to map`;
         } else if (gameState.mode === 'ally_recruit') {
             statusEl.textContent = `Recruit encounter — Y: recruit, N: decline — allies: ${allyCount}`;
+        } else if (gameState.mode === 'inventory') {
+            statusEl.textContent = `Inventory — Marcus ${gameState.player.hp}/${gameState.player.maxHp} HP — allies: ${allyCount}`;
         } else {
             const terrain = region?.terrain ?? '';
             const nearBag = findNearbyLootable(gameState.player, gameState.lootables);
@@ -549,6 +629,63 @@ function onAllyRecruitKeyDown(e) {
     }
 }
 
+function onInventoryKeyDown(e) {
+    const action = mapInventoryKey(e);
+    if (!action) return;
+    e.preventDefault();
+    if (action === 'back') {
+        closeInventory();
+        return;
+    }
+    if (action === 'switch' || action === 'up' || action === 'down') {
+        moveInventoryCursor(gameState.inventoryUi, action);
+        renderInventoryScreen();
+        return;
+    }
+    if (action === 'confirm') {
+        const selected = getSelectedInventoryItem({
+            inventory: gameState.player.inventory,
+            menuIndex: gameState.inventoryUi.menuIndex,
+            section: gameState.inventoryUi.section,
+        });
+        if (!selected) return;
+        if (selected.type === 'wearable') {
+            gameState.lastEvent = { id: 'wearable_stub', text: 'Wearables are coming soon.' };
+            updateStatus();
+            renderInventoryScreen();
+            return;
+        }
+        const result = consumeItem(gameState, selected.id);
+        if (!result.ok) {
+            if (result.reason === 'hp_full') {
+                gameState.lastEvent = { id: 'consume_full_hp', text: 'Marcus is already at full health.' };
+            } else if (result.reason === 'not_in_inventory') {
+                gameState.lastEvent = { id: 'consume_missing', text: 'You cannot find that item.' };
+            } else {
+                gameState.lastEvent = { id: 'consume_invalid', text: 'That item cannot be consumed.' };
+            }
+        } else {
+            gameState.lastEvent = {
+                id: 'consume_ok',
+                text: `${result.itemName} restores ${result.healed} HP.`,
+            };
+        }
+        const maxIdx =
+            gameState.inventoryUi.section === 'consumables'
+                ? Math.max(
+                      0,
+                      gameState.player.inventory.filter((it) => (it.type ?? 'junk') === 'consumable').length - 1,
+                  )
+                : Math.max(
+                      0,
+                      gameState.player.inventory.filter((it) => (it.type ?? 'junk') === 'wearable').length - 1,
+                  );
+        gameState.inventoryUi.menuIndex = Math.min(gameState.inventoryUi.menuIndex, maxIdx);
+        updateStatus();
+        renderInventoryScreen();
+    }
+}
+
 function tryOpenNearbyLoot(e) {
     if (e.key !== 'Enter' && e.key !== 'e' && e.key !== 'E') return false;
     const hit = findNearbyLootable(gameState.player, gameState.lootables);
@@ -594,8 +731,15 @@ function onOverworldKeyDown(e) {
 }
 
 function onKeyDown(e) {
+    if ((e.key === 'i' || e.key === 'I') && gameState.mode !== 'inventory') {
+        e.preventDefault();
+        openInventory(gameState.mode);
+        return;
+    }
     if (gameState.mode === 'battle') {
         onBattleKeyDown(e);
+    } else if (gameState.mode === 'inventory') {
+        onInventoryKeyDown(e);
     } else if (gameState.mode === 'ally_recruit') {
         onAllyRecruitKeyDown(e);
     } else if (gameState.mode === 'loot_open') {
@@ -656,6 +800,13 @@ function init() {
     });
     document.getElementById('loot-contents-screen')?.addEventListener('click', () => {
         document.getElementById('loot-contents-screen')?.focus();
+    });
+    document.getElementById('inventory-screen')?.addEventListener('click', () => {
+        document.getElementById('inventory-screen')?.focus();
+    });
+    document.getElementById('inventory-button')?.addEventListener('click', () => {
+        if (gameState.mode === 'inventory') closeInventory();
+        else openInventory(gameState.mode);
     });
 }
 

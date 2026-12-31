@@ -1,5 +1,9 @@
 import { stableHash32, mulberry32 } from '../util/random.js';
-import { resolveItemStack } from './items.js';
+import {
+    CONSUMABLE_ITEM_IDS,
+    NON_CONSUMABLE_ITEM_IDS,
+    resolveItemStack,
+} from './items.js';
 import { pickLootAnimId } from './lootAnimations.js';
 
 /** Terrains where loot bags must not appear. */
@@ -11,12 +15,40 @@ export const LOOTABLES = {
         id: 'abandoned_bag',
         mapChar: '$',
         label: 'Abandoned Bag',
-        contents: [
-            { id: 'wax_tablet', qty: 1 },
-            { id: 'lorica_segment', qty: 1 },
-        ],
+        contents: [],
     },
 };
+
+/** Chance each loot slot is a consumable item. */
+export const CONSUMABLE_SLOT_CHANCE = 0.75;
+
+/**
+ * @param {() => number} rng
+ * @param {string[]} itemIds
+ */
+function pickRandomItemId(rng, itemIds) {
+    if (!itemIds.length) return null;
+    return itemIds[Math.floor(rng() * itemIds.length)] ?? null;
+}
+
+/**
+ * @param {() => number} rng
+ * @param {number} [slotCount]
+ */
+export function rollLootContents(rng, slotCount = 2 + (rng() < 0.45 ? 1 : 0)) {
+    const entries = [];
+    for (let i = 0; i < slotCount; i++) {
+        const isConsumable = rng() < CONSUMABLE_SLOT_CHANCE;
+        const pool = isConsumable ? CONSUMABLE_ITEM_IDS : NON_CONSUMABLE_ITEM_IDS;
+        const itemId =
+            pickRandomItemId(rng, pool) ??
+            pickRandomItemId(rng, CONSUMABLE_ITEM_IDS) ??
+            pickRandomItemId(rng, NON_CONSUMABLE_ITEM_IDS);
+        if (!itemId) continue;
+        entries.push({ id: itemId, qty: 1 });
+    }
+    return entries;
+}
 
 /**
  * @param {string} lootableId
@@ -114,6 +146,9 @@ export function spawnLootables(worldMap, walkable, worldSeed, avoid = null) {
                 regionId: region.id,
                 opened: false,
                 introSeen: false,
+                remainingItems: rollLootContents(rnd)
+                    .map((entry) => resolveItemStack(entry))
+                    .filter(Boolean),
             });
         });
     }

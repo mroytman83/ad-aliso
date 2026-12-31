@@ -127,6 +127,57 @@ export function playerRun(battle) {
     return battle;
 }
 
+/** @param {ReturnType<typeof createBattle>} battle */
+function livingAllies(battle) {
+    return (battle.allies ?? []).filter((a) => (a.hp ?? 0) > 0);
+}
+
+/**
+ * @param {ReturnType<typeof createBattle>} battle
+ * @param {() => number} rng
+ * @returns {{ type: 'player' } | { type: 'ally', ally: object }}
+ */
+function pickEnemyTarget(battle, rng) {
+    const allies = livingAllies(battle);
+    if (allies.length === 0 || rng() >= 0.6) {
+        return { type: 'player' };
+    }
+    const melee = allies.filter((a) => a.role === 'melee');
+    const pool = melee.length > 0 ? melee : allies;
+    const ally = pool[Math.floor(rng() * pool.length)];
+    return { type: 'ally', ally };
+}
+
+/**
+ * @param {ReturnType<typeof createBattle>} battle
+ * @param {number} dmg
+ * @param {{ type: 'player' } | { type: 'ally', ally: { name: string, hp: number } }} target
+ * @param {string} enemyName
+ * @param {string} enemyId
+ */
+function applyEnemyHit(battle, dmg, target, enemyName, enemyId) {
+    const isBoat = enemyId === 'anglii_framea_boat';
+    if (target.type === 'player') {
+        battle.player.hp = Math.max(0, battle.player.hp - dmg);
+        if (isBoat) {
+            battle.log.push(`${enemyName} rams Marcus for ${dmg} damage.`);
+        } else {
+            battle.log.push(`${enemyName} claws Marcus for ${dmg} damage.`);
+        }
+        return;
+    }
+    const ally = target.ally;
+    ally.hp = Math.max(0, ally.hp - dmg);
+    if (isBoat) {
+        battle.log.push(`${enemyName} rams ${ally.name} for ${dmg} damage.`);
+    } else {
+        battle.log.push(`${enemyName} claws ${ally.name} for ${dmg} damage.`);
+    }
+    if (ally.hp <= 0) {
+        battle.log.push(`${ally.name} falls.`);
+    }
+}
+
 /**
  * @param {ReturnType<typeof createBattle>} battle
  */
@@ -141,15 +192,11 @@ export function enemyTurn(battle) {
 
     const rng = rngFor(battle, 'enemy');
     const dmg = Math.max(1, imp.atk);
-    battle.player.hp = Math.max(0, battle.player.hp - dmg);
     const enemyName = getEnemy(battle.enemyId)?.name ?? 'Enemy';
-    if (battle.enemyId === 'anglii_framea_boat') {
-        battle.log.push(`${enemyName} rams the hull line for ${dmg} damage.`);
-    } else {
-        battle.log.push(`${enemyName} claws for ${dmg} damage.`);
-    }
+    const target = pickEnemyTarget(battle, rng);
+    applyEnemyHit(battle, dmg, target, enemyName, battle.enemyId);
 
-    if (battle.player.hp <= 0) {
+    if (target.type === 'player' && battle.player.hp <= 0) {
         battle.outcome = 'defeat';
         if (battle.enemyId === 'anglii_framea_boat') {
             battle.log.push('Marcus goes under. The river takes the rest.');
