@@ -12,18 +12,79 @@
                 color: #ddd;
                 font-family: system-ui, sans-serif;
             }
+            #map-viewport {
+                display: inline-block;
+                overflow: hidden;
+                margin-top: 0.75rem;
+                border: 1px solid #333;
+                line-height: 0;
+            }
             #map-canvas {
                 display: block;
                 image-rendering: pixelated;
-                border: 1px solid #333;
+                outline: none;
+            }
+            #map-viewport:focus-within {
+                border-color: #666;
+            }
+            #battle-screen {
+                display: none;
                 margin-top: 0.75rem;
+            }
+            #battle-screen.active {
+                display: inline-block;
+            }
+            #battle-canvas {
+                display: block;
+                image-rendering: pixelated;
+                border: 1px solid #333;
+            }
+            #battle-screen:focus-within {
+                border-color: #666;
+            }
+            #loot-open-screen,
+            #loot-contents-screen {
+                display: none;
+                margin-top: 0.75rem;
+            }
+            #loot-open-screen.active,
+            #loot-contents-screen.active {
+                display: inline-block;
+            }
+            #loot-open-canvas,
+            #loot-contents-canvas {
+                display: block;
+                image-rendering: pixelated;
+                border: 1px solid #333;
+            }
+            #loot-open-screen:focus-within,
+            #loot-contents-screen:focus-within {
+                border-color: #666;
+            }
+            .hint {
+                font-size: 0.9rem;
+                color: #999;
             }
         </style>
     </head>
     <body>
         <h1>Ad Aliso</h1>
-        <p>Region sketch — <code>@</code> marks the current location (<code>teutoburg_fringe</code>).</p>
-        <canvas id="map-canvas" aria-label="ASCII region map"></canvas>
-        <script type="module" src="scripts/main.js"></script>
+        <p>Region sketch — <code>@</code> marks your current location.</p>
+        <p id="location-status" aria-live="polite">Loading…</p>
+        <p id="event-log" class="hint" aria-live="polite"></p>
+        <div id="map-viewport">
+            <canvas id="map-canvas" aria-label="ASCII region map viewport"></canvas>
+        </div>
+        <div id="battle-screen" tabindex="0" aria-label="Battle">
+            <canvas id="battle-canvas" aria-label="Pokemon-style ASCII battle"></canvas>
+        </div>
+        <div id="loot-open-screen" tabindex="0" aria-label="Bag opening">
+            <canvas id="loot-open-canvas" aria-label="Animated loot bag"></canvas>
+        </div>
+        <div id="loot-contents-screen" tabindex="0" aria-label="Loot contents">
+            <canvas id="loot-contents-canvas" aria-label="Loot pickup menu"></canvas>
+        </div>
+        <p class="hint">Walk with arrows/WASD. Near a <code>$</code> bag, press Enter or E to open. In battle: arrows + Enter for FIGHT or RUN.</p>
+        <script type="module" src="scripts/main.js?v=9"></script>
     </body>
 </html>
